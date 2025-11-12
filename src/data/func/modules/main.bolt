@@ -1,0 +1,69 @@
+function func:throw:
+    execute store result score @s motion_x1 run data get entity @s Pos[0] 1000
+    execute store result score @s motion_y1 run data get entity @s Pos[1] 1000
+    execute store result score @s motion_z1 run data get entity @s Pos[2] 1000
+    
+    tp @s ^ ^ ^0.1
+    
+    execute store result score @s motion_x2 run data get entity @s Pos[0] 1000
+    execute store result score @s motion_y2 run data get entity @s Pos[1] 1000
+    execute store result score @s motion_z2 run data get entity @s Pos[2] 1000
+
+    execute store result entity @s Motion[0] double 0.01 run scoreboard players operation @s motion_x2 -= @s motion_x1
+    data modify entity @s Motion[1] set value 0.3d
+    execute store result entity @s Motion[2] double 0.01 run scoreboard players operation @s motion_z2 -= @s motion_z1
+
+    tag @s add motion_added
+
+function func:update:
+    execute as @e[tag=orientation] at @p run tp @s ~ ~ ~ ~ 0 # cancel relative y
+
+    for layer in range(1, 6):
+        if score @p logs matches layer:
+            tag = f"layer.{layer}"
+            unless entity @e[tag=(tag)]: # logs dont exist yet?
+                say f"Adding layer {layer}"
+                for i in range(5):
+                    name = f"log.{i}"
+                    summon armor_stand 0 0 0 {ArmorItems:[{},{},{},{id:"minecraft:player_head",Count:1,components:{profile:{properties:[{name:"textures",value:"eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMzI3ODU5YjdjZWEzODgzNjJjMTkyOThiZjIyMWFlZDAzOWVlNzQ5MDMzNWIyYTJlMmJhNmJlOGQxM2M0NTNhNyJ9fX0="}]}}}],Invisible:1,NoGravity:1,Tags:["log",(tag),(name)]}
+
+            for i in range(layer+1, 6): # logs shouldnt exist?
+                rm = f"layer.{i}"
+                kill @e[tag=(rm)]
+            
+        # apply log position (following)
+        for i in range(5):
+            tag1 = f"log.{i}"
+            tag2 = f"layer.{layer}"
+            y = layer * 0.59 - 0.59
+            z = -1.08 + i * 0.59
+            execute as @e[tag=(tag1),tag=(tag2),tag=!thrown] at @e[tag=orientation] positioned ^-0.6 ^ ^z run tp @s ~ ~y ~ ~ ~ 
+
+        # apply log position (throwing)
+        execute as @e[tag=thrown]:
+            for j in range (5):
+                l = f"log.{j}"
+                z = -1.08 + j * 0.59
+                execute as @s[tag=(l)] at @e[tag=placeholder] positioned ^ ^ ^z run tp @s ~ ~-1.5 ~ ~ ~ 
+
+    # boundaries
+    scoreboard players set @a[scores={logs=6..}] logs 5
+
+    # throw
+    execute if entity @p[nbt={OnGround:0b}]:
+        for layer in range(1, 6):
+            if score @p logs matches layer:
+                execute unless entity @e[tag=placeholder]:
+                    say f"throwing layer {layer}"
+                    t = f"layer.{layer}"
+                    tag @e[tag=(t)] add thrown
+                    execute at @p run summon armor_stand ~ ~1 ~ {Invisible:1,Tags:["placeholder"]}
+                    execute as @p at @s positioned ^-0.6 ^1 ^ run tp @e[tag=placeholder] ~ ~1 ~ ~ 0 # cancel relative y
+                    execute as @e[tag=placeholder] at @s run function func:throw
+    
+    # throw end
+    execute as @e[tag=placeholder,tag=motion_added,nbt={OnGround:1b}] at @s unless block ~ ~-1 ~ air:
+        say placeholder landed
+        execute as @e[tag=thrown,limit=5,sort=nearest] run data merge entity @s {Tags:["log"]}
+        scoreboard players remove @p logs 1
+        kill @s
